@@ -30,6 +30,10 @@ const PROFILES = {
   "Qari sb":      { full: "Abdur Rehman",      job: "Senior React Engineer",                      photo: "qari-min.png", bowl: "spin" },
   "Butt Sb":      { full: "Fahd Butt", job: "Head of Sales", ownPhoto: "players/10.webp", bowl: "fast" },
   "Mazhar":       { full: "Mazhar Saleem", job: "Head of Accounts & Finance", ownPhoto: "players/9.webp", keeper: true, bowl: "spin" },
+  // guests: no photos yet (Ghani's full name and photo are still looked up on bodevs.com)
+  "Ghani":        { bowl: "fast" },
+  "Hisham":       { full: "Hasham Khalid", bowl: "spin" },
+  "Wasey":        { full: "M. Wassay", bowl: "spin" },
 };
 const BODEVS = "https://bodevs.com/";
 
@@ -102,7 +106,7 @@ async function sync(opts = {}) {
   }
   // New players with no profile above: try to match them to the bodevs.com team list by first name
   // (or by the photo's file name, e.g. "Qari sb" -> qari-min.png). Only a single, unused match is taken.
-  const unmatched = players.filter(p => !PROFILES[p.name]);
+  const unmatched = players.filter(p => { const f = PROFILES[p.name]; return !f || !(f.full || f.photo || f.ownPhoto); });
   if (unmatched.length) {
     try {
       const html = await get(BODEVS);
