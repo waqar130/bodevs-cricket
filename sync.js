@@ -2,7 +2,7 @@
 // in the shape the site was built on. Run: node sync.js
 const fs = require("fs");
 const path = require("path");
-const { getJSON, toState, GROUP_URL } = require("./scorenama");
+const { getJSON, toState, correct, GROUP_URL } = require("./scorenama");
 
 const SOURCE = "https://scorenama.com/g/" + (process.env.SCORENAMA_GROUP || "7142662p6r2u");
 const OUT_DIR = path.join(__dirname, "data");
@@ -66,8 +66,9 @@ async function sync(opts = {}) {
   const list = (await getJSON("/matches?limit=200")).matches || [];
   const matches = [], sides = new Map();
   for (const item of list.slice().sort((x, y) => x.number - y.number)) {
-    const full = (await getJSON(`/matches/${item.number}?balls=1`)).match;
-    if (!full) { console.warn(`match ${item.number}: no data, skipped`); continue; }
+    const raw = (await getJSON(`/matches/${item.number}?balls=1`)).match;
+    if (!raw) { console.warn(`match ${item.number}: no data, skipped`); continue; }
+    const full = correct(raw);   // wrong player picked in the app: see CORRECTIONS in scorenama.js
     matches.push(toState(full, idOf, teamId));
     // which side each player turned out for, for new players' teams
     for (const k of ["a", "b"]) (full.squads?.[k] || []).forEach(n => { const t = full.teams[k].name, m = sides.get(n) || {}; m[t] = (m[t] || 0) + 1; sides.set(n, m); });

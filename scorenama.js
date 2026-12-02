@@ -68,6 +68,24 @@ function ballText(x) {
 }
 const outKind = how => /^c /.test(how) ? "caught" : /^b /.test(how) ? "bowled" : /^run out/.test(how) ? "run_out" : /^hit wicket/.test(how) ? "hit_wicket" : /^lbw/.test(how) ? "lbw" : /^st /.test(how) ? "stumped" : "other";
 
+// Scorer's corrections: the wrong player was picked in the app for a match. Match number -> { name as scored: who it really was }.
+// Applied every time the match is read, so the weekly sync can't undo them. If the match is later fixed on Scorenama, the
+// wrong name is no longer there and the correction does nothing.
+const CORRECTIONS = {
+  33: { "Wasey": "Butt Sb" },   // 29 Nov 2026, first match of the night
+};
+function correct(sm) {
+  const fixes = CORRECTIONS[sm.number]; if (!fixes) return sm;
+  let s = JSON.stringify(sm);
+  for (const [wrong, right] of Object.entries(fixes)) {
+    const word = n => new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu");
+    // both names in the match: renaming would merge two players, so leave it alone and say so
+    if (word(wrong).test(s) && word(right).test(s)) { console.warn(`match ${sm.number}: "${wrong}" and "${right}" both played, correction skipped`); continue; }
+    s = s.replace(word(wrong), () => right);
+  }
+  return JSON.parse(s);
+}
+
 // One Scorenama match -> the old state.php object. idOf(name) gives the site's player id, teamId(name) the team's.
 function toState(sm, idOf, teamId) {
   const A = sm.teams.a.name, B = sm.teams.b.name, other = t => t === A ? B : A, maxB = (sm.overs || 0) * 6;
@@ -148,4 +166,4 @@ function toState(sm, idOf, teamId) {
       legal_balls: maxB - cur.balls_left, overs: cur.overs, overs_limit: sm.overs, status: cur.status } : null };
 }
 
-module.exports = { getJSON, toState, parseBall, ballsOf, GROUP_URL, SCORENAMA_BASE, SCORENAMA_GROUP, whenPK };
+module.exports = { getJSON, toState, correct, parseBall, ballsOf, GROUP_URL, SCORENAMA_BASE, SCORENAMA_GROUP, whenPK };
