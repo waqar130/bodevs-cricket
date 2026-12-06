@@ -352,7 +352,7 @@ document.addEventListener("click", e => { const m = document.querySelector(".nav
 
 /* ---------------- pages: This week / Players / Stats / Season / Club ---------------- */
 const PAGES = [["live", "Live"], ["home", "This week"], ["players", "Players"], ["teams", "Teams"], ["rankings", "Rankings"], ["compare", "Compare"], ["strategy", "Strategy"], ["stats", "Stats"], ["season", "Season"], ["scorenama", "Scorenama"], ["club", "Club"]];
-const PAGE_OF = { top: "home", since: "home", weekawards: "home", weeknumbers: "home", nextsunday: "home", digest: "home", picker: "home", predict: "home", matches: "home",
+const PAGE_OF = { awardsnight: "home", top: "home", since: "home", weekawards: "home", weeknumbers: "home", nextsunday: "home", digest: "home", picker: "home", predict: "home", matches: "home",
   teamhero: "teams", teambody: "teams", stratboard: "strategy", strategy: "strategy", rankhero: "rankings", rankboard: "rankings", playershero: "players", debut: "players", comparehero: "compare", clubhero: "club", squads: "players", underrated: "players", form: "players", milestones: "players", tables: "players", compare: "compare",
   statshero: "stats", records: "stats", streaks: "stats", matchups: "stats", live: "live", archive: "club", getapp: "club", partners: "stats", tactics: "stats", phases: "stats", shame: "stats",
   seasonhero: "season", rivalry: "season", seasonawards: "season", seasonranks: "season", seasonbook: "season", story: "season", numbers: "season",
@@ -2287,7 +2287,7 @@ window.renderExtras = function () {
   addUniqueAwards(); initSearch(); initWeekBar();
   renderTicker(); renderWeekLines(); renderSince(); renderWeekAwards(); renderWeekNumbers(); renderNextSunday(); renderStory(); renderXR(); renderUnderrated(); renderTape(); lateNotice(); renderStatsHero(); renderPlayersHero(); renderRankings(); renderStrategy(); renderTeams(); renderDebut(); renderCompareHero(); renderClubHero(); renderSeasonHero(); renderSeasonAwards(); renderSeasonRanks(); renderSeasonBook(); renderMatchups(); renderArchive(); renderLiveCentre(null); renderGetApp(); renderInvite(); renderPoster();
   if (typeof CMP !== "undefined") compareShare(P.get(CMP.a), P.get(CMP.b)); renderPartnerships(); renderTactics(); renderPhases();
-  renderDigest(); renderFixtures(); renderGallery(); renderScorenama(); checkLive();
+  renderDigest(); renderFixtures(); renderGallery(); renderScorenama(); renderAwardsNight(); checkLive();
 };
 // show the right page straight away, before the data has loaded
 tagPages();
@@ -2521,4 +2521,44 @@ function renderSeasonRanks() {
   el.innerHTML = `${top.length ? `<p class="sr-climb"><span class="label">Biggest climbs this season</span>${top.map(c => `<span><b>▲${c.x.season}</b> ${esc(pname(c.x.id))} <small>${c.t.toLowerCase()}, #${c.x.start} → #${c.x.rank}</small></span>`).join("")}</p>` : ""}
     <div class="sr-grid">${cards.join("")}</div>
     <p class="rank-note">▲▼ is places moved since he was first ranked this season. Ratings weight each player's recent matches more. Impact is MVP points a week.</p>`;
+}
+
+/* ---------------- season over: the homepage becomes awards night ----------------
+   Set SEASON_OVER to false when the next season starts: the weekly homepage comes back as it was. */
+const SEASON_OVER = true;
+function renderAwardsNight() {
+  const sec = $("#awardsnight"), el = $("#awardsNightBody"); if (!sec || !el || !M?.length) return;
+  sec.hidden = !SEASON_OVER; ["#nextsunday"].forEach(s => { const n = $(s); if (n && SEASON_OVER) n.dataset.off = "1"; });
+  if (!SEASON_OVER) return;
+  if (typeof addUniqueAwards === "function") addUniqueAwards();
+  const ms = chrono(), t = M.filter(m => m.win?.key === "t").length, f = M.filter(m => m.win?.key === "f").length;
+  const inns = M.flatMap(m => m.s.scorecards), runs = inns.reduce((a, sc) => a + sc.runs, 0), sixes = inns.reduce((a, sc) => a + sc.batting.reduce((s, b) => s + b.sixes, 0), 0), wk = inns.reduce((a, sc) => a + sc.wickets, 0);
+  const champ = t === f ? null : t > f ? "Tigers" : "Falcons", range = `${fmtD(ms[0].date, { day: "numeric", month: "short" })} – ${fmtD(ms.at(-1).date, { day: "numeric", month: "short", year: "numeric" })}`;
+  const fmt = (a, x) => a.dec ? r1(x) : Math.round(x).toLocaleString();
+  const card = a => { const h0 = a.list[0]; if (!h0) return ""; const n = a.n(h0), holders = a.list.filter(p => a.n(p) === n), runner = a.list.find(p => a.n(p) !== n);
+    return `<article class="an-card">${holders.map(p => `<a class="an-who ${p.tm.key}" href="${purl(p.id)}">${miniThumb(p)}<span><b>${esc(pname(p.id))}</b><small>${esc(p.tm.short)}</small></span></a>`).join("")}
+      <p class="kicker">${esc(a.k)}${holders.length > 1 ? " · shared" : ""}</p><p class="an-v"><b>${a.v(h0)}</b> ${esc(n === 1 && a.u1 ? a.u1 : a.u)}</p>
+      ${runner ? `<p class="an-next">Runner-up: ${esc(pname(runner.id))}, ${a.v(runner)}</p>` : ""}</article>`; };
+  const GROUPS = [["The big three", ["MVP of the season", "Golden Bat", "Golden Ball"]],
+    ["Honours", ["Man of the Match", "Six King", "Clutch King", "Most Valuable per Ball", "Iron Man"]],
+    ["Batting", ["Batting Strike Rate King", "The Wall", "Mr Consistent", "The Finisher", "Over Destroyer", "Partnership King", "Powerplay Punisher", "The Survivor"]],
+    ["Bowling", ["Mr Economy", "Bowling Strike Rate King", "Death-over Specialist", "Dot-ball Machine", "Comeback Kid"]],
+    ["Fielding & keeping", ["Safest Hands", "Surest Hands", "Golden Gloves", "Run-out King"]]];
+  const byK = new Map(AWARDS.map(a => [a.k, a]));
+  const groups = GROUPS.map(([g, ks]) => { const cards = ks.map(k => byK.get(k)).filter(Boolean).map(card).filter(Boolean); return cards.length ? `<section class="an-g${g === "The big three" ? " big" : ""}"><h3 class="wl-h">${g}</h3><div class="an-grid">${cards.join("")}</div></section>` : ""; }).join("");
+  // who took home the most silverware
+  const cnt = new Map(); AWARDS.forEach(a => { const h0 = a.list[0]; if (!h0) return; const n = a.n(h0); a.list.filter(p => a.n(p) === n).forEach(p => cnt.set(p.id, (cnt.get(p.id) || 0) + 1)); });
+  const haul = [...cnt].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  el.innerHTML = `<div class="an-hero">
+      <figure class="an-art"><picture><source media="(max-width:700px)" srcset="assets/season/last-three-standing-sm.jpg"><img src="assets/season/last-three-standing.jpg" alt="Waqar, Saad and Tassadduq celebrating with every trophy while the rest of the squad scrolls their phones" width="1000" height="1250"></picture>
+        <figcaption>The last three standing. Illustration made with ChatGPT.</figcaption></figure>
+      <div class="an-copy">
+        <p class="kicker">Season 1 · ${esc(range)} · Final whistle</p>
+        <h2 class="an-head">Season over.${champ ? ` ${champ} win it <span class="nw">${Math.max(t, f)}–${Math.min(t, f)}.</span>` : ` All square at ${t}–${f}.`}</h2>
+        <p class="an-dek">${M.length} matches, ${runs.toLocaleString()} runs, ${sixes.toLocaleString()} sixes and ${wk} wickets. The finale turned into a party of three: Waqar, Saad and Tassadduq turned up, split the silverware, and everyone else caught the highlights on their phones.</p>
+        <div class="an-haul"><span class="label">Most silverware</span>${haul.map(([id, n]) => `<a href="${purl(id)}">${miniThumb(P.get(id))}<b>${n}</b><span>${esc(pname(id))}</span></a>`).join("")}</div>
+        <p class="an-links"><a class="sn-btn" href="#seasonawards">Every award, every race →</a><a class="sn-btn ghost" href="#season">The season in review</a></p>
+      </div></div>
+    ${groups}
+    <p class="rank-note">The awards are the season's final standings, the same ones in the trophy race on the Season page. The weekly issues are still below.</p>`;
 }
