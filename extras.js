@@ -2560,5 +2560,132 @@ function renderAwardsNight() {
         <p class="an-links"><a class="sn-btn" href="#seasonawards">Every award, every race →</a><a class="sn-btn ghost" href="#season">The season in review</a></p>
       </div></div>
     ${groups}
-    <p class="rank-note">The awards are the season's final standings, the same ones in the trophy race on the Season page. The weekly issues are still below.</p>`;
+    <p class="rank-note">The awards are the season's final standings, the same ones in the trophy race on the Season page. The weekly issues are still below.</p>
+    ${seasonReviewHTML()}`;
 }
+
+/* ---------------- season over: the whole season, chapter by chapter (under the awards) ----------------
+   Each chapter has an illustration in assets/season/; if one isn't there yet the chapter shows without it. */
+function seasonReviewHTML() {
+  const ms = chrono(), all = [...P.values()].filter(p => p.matches);
+  const nm = id => esc(pname(id)), who = id => { const p = P.get(id); return p ? `<a class="sr2-who ${p.tm.key}" href="${purl(id)}">${miniThumb(p)}<b>${nm(id)}</b></a>` : ""; };
+  const top = (arr, f, n = 5) => arr.filter(p => f(p) > 0).sort((a, b) => f(b) - f(a)).slice(0, n);
+  const list = (rows, val, sub) => `<ol class="sr2-list">${rows.map((p, i) => `<li><span class="sr2-n">${i + 1}</span>${who(p.id)}<b class="sr2-big">${val(p)}</b>${sub ? `<small>${sub(p)}</small>` : ""}</li>`).join("")}</ol>`;
+  const box = (title, body) => `<div class="sr2-box"><h4 class="tbl-title">${title}</h4>${body}</div>`;
+  const chapter = (n, id, img, alt, kicker, head, dek, body) => `<section class="sr2-ch${n % 2 ? "" : " flip"}" id="ch-${id}">
+      <div class="sr2-top"><figure class="sr2-art"><img src="assets/season/${img}" alt="${esc(alt)}" loading="lazy" onerror="this.closest('figure').remove()"></figure>
+      <div class="sr2-copy"><p class="kicker">Chapter ${n} · ${kicker}</p><h3 class="sr2-head">${head}</h3><p class="sr2-dek">${dek}</p></div></div>
+      <div class="sr2-body">${body}</div></section>`;
+  const out = [];
+
+  /* 1 · the title race */
+  const t = ms.filter(m => m.win?.key === "t").length, f = ms.filter(m => m.win?.key === "f").length;
+  let run = 0, best = { n: 0 }, cur = null;
+  ms.forEach((m, i) => { const k = m.win?.key; if (k && k === cur) run++; else { cur = k; run = 1; } if (k && run > best.n) best = { n: run, k, end: m }; });
+  const runsWins = ms.filter(m => /run/.test(m.margin || "")).sort((a, b) => parseInt(b.margin) - parseInt(a.margin));
+  const close = [...ms.filter(m => /run/.test(m.margin || "")).sort((a, b) => parseInt(a.margin) - parseInt(b.margin))][0];
+  const strip = `<div class="sr2-strip">${ms.map(m => `<a class="${m.win?.key || "x"}" href="#match-${m.id}" title="${esc(fmtD(m.date, { day: "numeric", month: "short" }))}: ${esc(m.win?.short || "no result")}${m.margin ? " by " + esc(m.margin) : ""}">${m.win?.key === "t" ? "T" : m.win?.key === "f" ? "F" : "–"}</a>`).join("")}</div>`;
+  const weeks = [...WEEKS].sort((a, b) => a.issue - b.issue);
+  const wkWins = weeks.map(w => { const tw = w.tw || {}, T = tw["Tassadduq Tigers"] || { w: 0 }, F = tw["Farhan Falcons"] || { w: 0 }; return { w, T: T.w, F: F.w }; });
+  out.push(chapter(1, "title", "champions.jpg", "Vintage poster: Season 1 champions, Tigers 22, Falcons 9", "The title race",
+    `${t > f ? "Tigers" : "Falcons"} ${Math.max(t, f)}, ${t > f ? "Falcons" : "Tigers"} ${Math.min(t, f)}`,
+    `${ms.length} matches over ${weeks.length} Sundays. The longest winning run was ${best.n} in a row by the ${best.k === "t" ? "Tigers" : "Falcons"}. ${runsWins[0] ? `The biggest win was by ${esc(runsWins[0].margin)} on ${fmtD(runsWins[0].date, { day: "numeric", month: "short" })}` : ""}${close ? `, the closest by ${esc(close.margin)} on ${fmtD(close.date, { day: "numeric", month: "short" })}.` : "."}`,
+    `${box("Every result, in order", strip + `<p class="rank-note">T is a Tigers win, F a Falcons win. Tap one for the scorecard.</p>`)}
+     ${box("Sunday by Sunday", `<div class="sr2-weeks">${wkWins.map(x => `<span title="Issue ${x.w.issue}"><i style="--t:${x.T};--f:${x.F}"></i><small>${fmtD(x.w.we || x.w.ws, { day: "numeric", month: "short" })}</small><b>${x.T}–${x.F}</b></span>`).join("")}</div>`)}`));
+
+  /* 2 · the rivalry: the two players who got each other out most */
+  let pair = null;
+  H.forEach(x => { const y = H.get(x.bowl + "|" + x.bat); if (!y || x.bat > x.bowl) return; const s = x.outs + y.outs; if (!pair || s > pair.s) pair = { a: x.bat, b: x.bowl, ab: x, ba: y, s }; });
+  if (pair) {
+    const A = P.get(pair.a), B = P.get(pair.b), sr = x => Math.round(x.r / x.b * 100);
+    const side = (p, x) => `<div class="sr2-vs-side ${p.tm.key}">${who(p.id)}<p><b>${x.r}</b> runs off ${x.b} balls against him</p><p><b>${x.outs}</b> times out to him · SR ${sr(x)} · ${x.s} sixes</p>
+      <p class="sr2-vs-season">Season: ${p.bat.r} runs, ${p.bowl.w} wickets, ${p.mvpN || 0} MVPs, ${p.pomN || 0} player-of-the-match awards</p></div>`;
+    out.push(chapter(2, "rivalry", "rivalry.jpg", `Fight poster: ${pname(pair.a)} v ${pname(pair.b)}`, "The rivalry",
+      `${nm(pair.a)} v ${nm(pair.b)}`,
+      `No two players met more often with bat against ball. ${nm(pair.b)} got ${nm(pair.a)} out ${pair.ab.outs} times; ${nm(pair.a)} got ${nm(pair.b)} ${pair.ba.outs} times. ${pair.ab.r + pair.ba.r} runs were scored between them in ${pair.ab.b + pair.ba.b} balls.`,
+      `<div class="sr2-vs">${side(A, pair.ab)}<div class="sr2-vs-mid">v</div>${side(B, pair.ba)}</div>`));
+  }
+
+  /* 3 · nemeses and bunnies */
+  const hh = [...H.values()].filter(x => x.b >= 12);
+  const nem = hh.filter(x => x.outs >= 3).sort((a, b) => b.outs - a.outs || a.r / a.b - b.r / b.b).slice(0, 8);
+  const own = hh.filter(x => x.b >= 18).sort((a, b) => b.r / b.b - a.r / a.b).slice(0, 8);
+  const inPair = x => pair && [x.bat, x.bowl].sort().join() === [pair.a, pair.b].sort().join(), lead = nem.find(x => !inPair(x)) || nem[0];
+  const hrow = (x, main, sub) => `<li>${who(x.bowl)}<span class="sr2-arrow">→</span>${who(x.bat)}<b class="sr2-big">${main}</b><small>${sub}</small></li>`;
+  if (nem[0]) out.push(chapter(3, "nemesis", "nemesis.jpg", "Wanted posters of the season's most feared bowlers", "Nemeses",
+    `${nm(lead.bowl)} had ${nm(lead.bat)}'s number`,
+    `${nm(lead.bowl)} dismissed ${nm(lead.bat)} ${lead.outs} times in ${lead.b} balls. ${own[0] ? `At the other end, ${nm(own[0].bat)} took ${own[0].r} off ${own[0].b} balls from ${nm(own[0].bowl)}${own[0].outs ? `, out only ${own[0].outs === 1 ? "once" : own[0].outs + " times"}` : " without once getting out"}.` : ""}`,
+    `<div class="sr2-two">${box("The bowler who owned him", `<ol class="sr2-list sr2-h">${nem.map(x => hrow(x, `${x.outs}×`, `${x.r} off ${x.b}`)).join("")}</ol>`)}
+      ${box("The batter who owned him", `<ol class="sr2-list sr2-h">${own.map(x => hrow(x, Math.round(x.r / x.b * 100), `SR · ${x.r} off ${x.b}, ${x.s} sixes, out ${x.outs}`)).join("")}</ol>`)}</div>
+      <p class="rank-note">Bowler → batter. 12 balls or more between them for nemeses, 18 for the batters' side. The full grid is in <a href="#matchups">Matchups</a>.</p>`));
+
+  /* 4 · partnerships */
+  const stands = buildPartnerships().filter(s => s.ids.length === 2), pairs = new Map();
+  stands.forEach(s => { const k = [...s.ids].sort().join("|"), o = pairs.get(k) || { ids: s.ids, r: 0, b: 0, n: 0, best: 0 }; o.r += s.runs; o.b += s.balls; o.n++; o.best = Math.max(o.best, s.runs); pairs.set(k, o); });
+  const bigStands = [...stands].sort((a, b) => b.runs - a.runs).slice(0, 5), bestPairs = [...pairs.values()].sort((a, b) => b.r - a.r).slice(0, 5);
+  const duo = ids => ids.map(who).join(`<span class="sr2-amp">&</span>`);
+  if (bigStands[0]) out.push(chapter(4, "partners", "partners.jpg", "Two batters touching gloves under the floodlights", "Partnerships",
+    `${bigStands[0].ids.map(nm).join(" & ")}: ${bigStands[0].runs} together`,
+    `The biggest stand of the season came off ${bigStands[0].balls} balls. Over the whole season, ${bestPairs[0].ids.map(nm).join(" and ")} added ${bestPairs[0].r} runs together in ${bestPairs[0].n} stands.`,
+    `<div class="sr2-two">${box("Biggest stands", `<ol class="sr2-list sr2-h">${bigStands.map(s => `<li>${duo(s.ids)}<b class="sr2-big">${s.runs}${s.unbroken ? "*" : ""}</b><small>off ${s.balls} · <a href="#match-${s.mm.id}">${fmtD(s.mm.date, { day: "numeric", month: "short" })}</a></small></li>`).join("")}</ol>`)}
+      ${box("Best pairs, all season", `<ol class="sr2-list sr2-h">${bestPairs.map(o => `<li>${duo(o.ids)}<b class="sr2-big">${o.r}</b><small>${o.n} stands · best ${o.best} · ${Math.round(o.r / Math.max(o.b, 1) * 100)} SR</small></li>`).join("")}</ol>`)}</div>`));
+
+  /* 5 · six-hitting */
+  const inns = ms.flatMap(m => m.s.scorecards.flatMap(sc => sc.batting.map(b => ({ ...b, mm: m }))));
+  const sixes = inns.reduce((a, b) => a + (b.sixes || 0), 0), most6 = [...inns].sort((a, b) => b.sixes - a.sixes || b.runs - a.runs).slice(0, 5);
+  const s6 = top(all, p => p.bat.s), rate = top(all.filter(p => p.bat.s >= 20), p => p.bat.s / p.bat.b * 100);
+  const sixC = new Map(); H.forEach(x => sixC.set(x.bowl, (sixC.get(x.bowl) || 0) + x.s));
+  out.push(chapter(5, "sixes", "sixes.jpg", "A yellow ball smashing through the floodlit roof of the cage", "Six-hitting",
+    `${sixes.toLocaleString()} sixes`,
+    `That is ${r1(sixes / ms.length)} a match. ${s6[0] ? `${nm(s6[0].id)} hit the most, ${s6[0].bat.s}.` : ""} ${most6[0] ? `The most in one innings was ${most6[0].sixes}, by ${nm(P.get(most6[0].id) ? most6[0].id : 0)}.` : ""}`,
+    `<div class="sr2-three">${box("Most sixes", list(s6, p => p.bat.s, p => `${p.bat.r} runs`))}
+      ${box("Sixes in one innings", `<ol class="sr2-list">${most6.filter(b => P.get(b.id)).map((b, i) => `<li><span class="sr2-n">${i + 1}</span>${who(b.id)}<b class="sr2-big">${b.sixes}</b><small>${b.runs} off ${b.balls} · <a href="#match-${b.mm.id}">${fmtD(b.mm.date, { day: "numeric", month: "short" })}</a></small></li>`).join("")}</ol>`)}
+      ${box("A six every …", list(rate.sort((a, b) => a.bat.b / a.bat.s - b.bat.b / b.bat.s), p => r1(p.bat.b / p.bat.s), p => `balls · ${p.bat.s} sixes`))}</div>`));
+
+  /* 6 · bowling */
+  const wk = top(all, p => p.bowl.w), eco = all.filter(p => p.bowl.b >= 60).sort((a, b) => a.bowl.econ - b.bowl.econ).slice(0, 5), bsr = all.filter(p => p.bowl.w >= 8).sort((a, b) => a.bowl.sr - b.bowl.sr).slice(0, 5);
+  const spells = weeks.map(w => w.spell).filter(Boolean).sort((a, b) => b.w - a.w || a.r - b.r);
+  out.push(chapter(6, "bowling", "bowling.jpg", "A golden cricket ball spinning through the stumps", "Bowling",
+    `${wk[0] ? `${nm(wk[0].id)}: ${wk[0].bowl.w} wickets` : "The bowlers"}`,
+    `${ms.reduce((a, m) => a + m.s.scorecards.reduce((s, sc) => s + sc.wickets, 0), 0)} wickets fell all season. ${eco[0] ? `${nm(eco[0].id)} was the hardest to score off, ${r1(eco[0].bowl.econ)} an over.` : ""} ${spells[0] ? `The spell of the season was ${spells[0].w}/${spells[0].r} by ${nm(spells[0].id)}.` : ""}`,
+    `<div class="sr2-three">${box("Most wickets", list(wk, p => p.bowl.w, p => `econ ${r1(p.bowl.econ)}`))}
+      ${box("Best economy", list(eco, p => r1(p.bowl.econ), p => `an over · ${p.bowl.w} wkts`))}
+      ${box("A wicket every …", list(bsr, p => r1(p.bowl.sr), p => `balls · ${p.bowl.w} wkts`))}</div>
+      ${box("Best spell each Sunday", `<div class="sr2-spells">${weeks.filter(w => w.spell).map(w => `<span>${who(w.spell.id)}<b>${w.spell.w}/${w.spell.r}</b><small>${fmtD(w.we || w.ws, { day: "numeric", month: "short" })}</small></span>`).join("")}</div>`)}`));
+
+  /* 7 · fielding */
+  const ct = top(all, p => p.fld.c), ro = top(all, p => p.fld.ro), safe = all.filter(p => p.fld.c + p.fld.drop >= 8).sort((a, b) => b.fld.c / (b.fld.c + b.fld.drop) - a.fld.c / (a.fld.c + a.fld.drop)).slice(0, 5);
+  out.push(chapter(7, "fielding", "fielding.jpg", "A fielder diving full length to take a catch in the cage", "Fielding",
+    `${ct[0] ? `${nm(ct[0].id)}: ${ct[0].fld.c} catches` : "In the field"}`,
+    `${all.reduce((a, p) => a + p.fld.c, 0)} catches and ${all.reduce((a, p) => a + p.fld.ro, 0)} run-outs all season. ${safe[0] ? `${nm(safe[0].id)} had the safest hands, holding ${Math.round(safe[0].fld.c / (safe[0].fld.c + safe[0].fld.drop) * 100)}% of his chances.` : ""}`,
+    `<div class="sr2-three">${box("Most catches", list(ct, p => p.fld.c))}${box("Most run-outs", list(ro, p => p.fld.ro))}${box("Safest hands", list(safe, p => Math.round(p.fld.c / (p.fld.c + p.fld.drop) * 100) + "%", p => `${p.fld.c} held, ${p.fld.drop} dropped`))}</div>`));
+
+  /* 8 · hall of shame, all in good fun */
+  const ducks = top(all, p => p.bat.ducks), drops = top(all, p => p.fld.drop), wides = top(all, p => p.bowl.wd + p.bowl.nb), hit = all.filter(p => sixC.get(p.id)).sort((a, b) => sixC.get(b.id) - sixC.get(a.id)).slice(0, 5);
+  out.push(chapter(8, "shame", "shame.jpg", "A cartoon duck in a cricket cap holding a dropped ball", "Hall of shame",
+    "The ones we'd rather forget",
+    `All in good fun. ${drops[0] ? `${nm(drops[0].id)} put down ${drops[0].fld.drop} chances.` : ""} ${hit[0] ? `${nm(hit[0].id)} was hit for ${sixC.get(hit[0].id)} sixes.` : ""} ${ducks[0] ? `${nm(ducks[0].id)} made ${ducks[0].bat.ducks} ducks.` : ""}`,
+    `<div class="sr2-four">${box("Most ducks", list(ducks, p => p.bat.ducks))}${box("Most drops", list(drops, p => p.fld.drop))}${box("Most wides & no-balls", list(wides, p => p.bowl.wd + p.bowl.nb))}${box("Most sixes conceded", list(hit, p => sixC.get(p.id)))}</div>
+      <p class="rank-note">More in the <a href="#shame">Hall of shame</a>.</p>`));
+
+  /* 9 · week by week */
+  out.push(chapter(9, "weeks", "weeks.jpg", "A vintage wall calendar of fourteen Sundays, each marked with a cricket ball", "Week by week",
+    `${weeks.length} Sundays, ${weeks.length} issues`,
+    `Who was MVP each week, the best knock, the best spell and how many sixes flew. The full issue for every week is in the <a href="#archive">Season archive</a>.`,
+    `<div class="tbl-wrap"><table class="data sr2-wt"><thead><tr><th>Issue</th><th style="text-align:left">Sunday</th><th>Result</th><th style="text-align:left">MVP</th><th style="text-align:left">Top knock</th><th style="text-align:left">Best spell</th><th>Runs</th><th>Sixes</th></tr></thead><tbody>${weeks.map(w => { const tw = w.tw || {}, T = tw["Tassadduq Tigers"] || { w: 0 }, F = tw["Farhan Falcons"] || { w: 0 };
+      return `<tr><td>${w.issue}</td><td class="nm">${fmtD(w.we || w.ws, { day: "numeric", month: "short" })}</td><td>${T.w}–${F.w}</td><td class="nm">${(w.mvps || []).map(x => plink(x.id, short(x.id))).join(", ")}</td><td class="nm">${w.knock ? `${plink(w.knock.id, short(w.knock.id))} ${w.knock.r}${w.knock.no ? "*" : ""} (${w.knock.b})` : "–"}</td><td class="nm">${w.spell ? `${plink(w.spell.id, short(w.spell.id))} ${w.spell.w}/${w.spell.r}` : "–"}</td><td>${w.runs}</td><td>${w.sixes}</td></tr>`; }).join("")}</tbody></table></div>`));
+
+  /* 10 · every player's season */
+  const cnt = new Map(); AWARDS.forEach(a => { const h0 = a.list[0]; if (!h0) return; const n = a.n(h0); a.list.filter(p => a.n(p) === n).forEach(p => cnt.set(p.id, (cnt.get(p.id) || 0) + 1)); });
+  const roster = [...all].sort((a, b) => b.matches - a.matches || b.bat.r - a.bat.r);
+  out.push(chapter(10, "squad", "farewell.jpg", "An empty floodlit box-cricket cage at night after the last match", "The whole squad",
+    `${roster.length} players, one season`,
+    `Everyone who played, with their season in one card: most matches first.`,
+    `<div class="sr2-roster">${roster.map(p => `<a class="sr2-pc ${p.tm.key}" href="${purl(p.id)}">${miniThumb(p)}<span class="sr2-pn"><b>${nm(p.id)}</b><small>${esc(p.tm.short)} · ${p.matches} matches${cnt.get(p.id) ? ` · ${cnt.get(p.id)} award${cnt.get(p.id) > 1 ? "s" : ""}` : ""}</small></span>
+      <span class="sr2-ps"><span><b>${p.bat.r}</b>runs</span><span><b>${Math.round(p.bat.sr || 0)}</b>SR</span><span><b>${p.bat.s}</b>6s</span><span><b>${p.bowl.w}</b>wkts</span><span><b>${p.bowl.b ? r1(p.bowl.econ) : "–"}</b>econ</span><span><b>${p.fld.c}</b>ct</span><span><b>${p.mvpN || 0}</b>MVP</span><span><b>${p.kAll ? "#" + p.kAll : "–"}</b>rank</span></span></a>`).join("")}</div>
+      <p class="sr2-end">See you in Season 2.</p>`));
+
+  return `<div class="sr2"><div class="sr2-intro"><p class="kicker">The season review</p><h2 class="hd">Season 1, chapter by chapter</h2><p>${out.length} chapters: the title race, the rivalry, nemeses, partnerships, the sixes, the bowling, the fielding, the hall of shame, every Sunday and every player.</p>
+    <nav class="sr2-toc">${["title", "rivalry", "nemesis", "partners", "sixes", "bowling", "fielding", "shame", "weeks", "squad"].map((k, i) => `<a href="#ch-${k}" data-ch="${k}">${i + 1}. ${["The title race", "The rivalry", "Nemeses", "Partnerships", "Six-hitting", "Bowling", "Fielding", "Hall of shame", "Week by week", "The whole squad"][i]}</a>`).join("")}</nav></div>${out.join("")}</div>`;
+}
+document.addEventListener("click", e => { const a = e.target.closest?.(".sr2-toc a"); if (!a) return; e.preventDefault(); document.getElementById("ch-" + a.dataset.ch)?.scrollIntoView({ behavior: "smooth", block: "start" }); });
